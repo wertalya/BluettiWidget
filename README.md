@@ -13,8 +13,8 @@
 
 **Windows 11 · Bluetooth LE · Моніторинг перевірено на AC180P.** [Інші моделі — експериментальна підтримка](docs/compatibility.md).
 
-[**Завантажити для Windows 11**](https://github.com/wertalya/BluettiWidget/releases/download/v0.4.4-preview/BluettiWidget-Setup.exe)
-· [Що нового у версії 0.4.4](https://github.com/wertalya/BluettiWidget/releases/tag/v0.4.4-preview)
+[**Завантажити BluettiWidget 0.4.8 для Windows 11**](https://github.com/wertalya/BluettiWidget/releases/download/v0.4.8-preview/BluettiWidget-Setup.exe)
+· [Що нового у версії 0.4.8](https://github.com/wertalya/BluettiWidget/releases/tag/v0.4.8-preview)
 
 1. Завантажте та відкрийте **BluettiWidget-Setup.exe**.
 2. Пройдіть установлення українською мовою. Права адміністратора не потрібні.
