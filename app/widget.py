@@ -15,7 +15,8 @@ from .runtime_estimate import RuntimeEstimator, format_runtime
 from .models import PROFILES, get_profile
 from .feedback import FeedbackDialog, VERSION, open_model_report
 from .updates import AutoUpdateMonitor, UpdateDialog
-from .views import STYLE, INPUT, OUTPUT, GREEN, MUTED, InstrumentCluster, PowerHistory, label
+from .views import (STYLE, GREEN, MUTED, SKINS, DEFAULT_SKIN, PALETTES,
+                    InstrumentCluster, PowerHistory, label, skin_stylesheet)
 
 APP_DIR = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
 APP_ICON = Path(__file__).resolve().parent.parent / 'assets' / 'bluetti-widget.ico'
@@ -196,9 +197,10 @@ class Panel(QWidget):
         self.mini.setObjectName('shell')
         root.addWidget(self.mini)
         layout = QVBoxLayout(self.mini)
-        layout.setContentsMargins(11, 9, 11, 10)
-        layout.setSpacing(3)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(5)
         header = QHBoxLayout()
+        header.setSpacing(4)
         self.connection_dot = label('●')
         self.connection_dot.setStyleSheet(f'color: {MUTED}; font-size: 10px;')
         header.addWidget(self.connection_dot)
@@ -212,29 +214,32 @@ class Panel(QWidget):
         self.connect_button.clicked.connect(self.open_picker)
         self.connect_button.setEnabled(not demo)
         header.addWidget(self.connect_button)
-        details_button = QPushButton('↗')
+        details_button = QPushButton('Деталі')
         details_button.setObjectName('quiet')
         details_button.setToolTip('Деталі та налаштування')
         details_button.setAccessibleName('Відкрити деталі та налаштування')
         details_button.clicked.connect(self.open_details)
         header.addWidget(details_button)
-        self.menu_button = QPushButton('···')
+        self.menu_button = QPushButton('Меню')
         self.menu_button.setObjectName('quiet')
-        self.menu_button.setToolTip('Розмір, прозорість і положення')
+        self.menu_button.setToolTip('Скіни, Bluetooth, налаштування й вихід')
         self.menu_button.clicked.connect(self.show_menu)
         header.addWidget(self.menu_button)
-        hide = QPushButton('×')
+        hide = QPushButton('−')
         hide.setObjectName('quiet')
         hide.setToolTip('Сховати в трей')
+        hide.setAccessibleName('Сховати віджет у трей')
         hide.clicked.connect(self.hide)
         header.addWidget(hide)
         layout.addLayout(header)
         self.cluster = InstrumentCluster()
+        self.history = PowerHistory()
+        self.apply_skin(self.settings.value('skin', DEFAULT_SKIN, type=str), persist=False)
         layout.addWidget(self.cluster, 1)
         controls = QHBoxLayout()
         controls.setSpacing(7)
         self.switches = {}
-        for field, title in [('ctrl_ac', 'AC'), ('ctrl_dc', 'DC')]:
+        for field, title in [('ctrl_dc', 'DC'), ('ctrl_ac', 'AC')]:
             button = QPushButton(title + ' · —')
             button.setCheckable(True)
             button.setEnabled(False)
@@ -244,17 +249,11 @@ class Panel(QWidget):
             button.clicked.connect(lambda checked, f=field: self.toggle(f))
             self.switches[field] = button
             controls.addWidget(button, 1)
-        self.bluetooth_button = QPushButton('Телефон')
-        self.bluetooth_button.setStyleSheet('QPushButton { padding: 4px 8px; font-size: 11px; }')
-        self.bluetooth_button.setMinimumHeight(28)
-        self.bluetooth_button.setToolTip('Звільнити Bluetooth для застосунку на телефоні')
-        self.bluetooth_button.clicked.connect(self.toggle_bluetooth)
-        controls.addWidget(self.bluetooth_button)
         layout.addLayout(controls)
-        self.status = label('Підключи станцію, щоб побачити заряд', 'muted')
+        self.status = label('Підключи станцію, щоб побачити заряд', 'panelStatus')
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setToolTip(self.status.text())
-        self.status.setStyleSheet(f'font-size: 11px; color: {MUTED};')
+        self.status.setStyleSheet('font-size: 11px;')
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.status.setFixedHeight(18)
         layout.addWidget(self.status)
@@ -278,7 +277,6 @@ class Panel(QWidget):
         self.clock.setInterval(1000)
         self.clock.timeout.connect(self.check_age)
         self.clock.start()
-        self.history = PowerHistory()
         self.runtime_estimator = RuntimeEstimator(capacity_wh=self.station_capacity())
         self.apply_size(self.size_name)
         self.setWindowOpacity(self.opacity / 100)
@@ -315,14 +313,24 @@ class Panel(QWidget):
         summary_action.setDefaultWidget(header)
         menu.addAction(summary_action)
 
-        choose_station = menu.addAction('Знайти станцію…', self.open_picker)
-        choose_station.setEnabled(not self.demo)
-        self.retry_action = menu.addAction('Спробувати підключитися зараз', self.retry_connection)
-        self.handoff_action = menu.addAction('Звільнити Bluetooth для телефону', self.toggle_bluetooth)
-        menu.addSeparator()
         menu.addAction('Деталі та історія', self.open_details)
-        self.visibility_action = menu.addAction('Сховати віджет', self.toggle_visible)
+        connection = menu.addMenu('Станція та Bluetooth')
+        choose_station = connection.addAction('Вибрати станцію…', self.open_picker)
+        choose_station.setEnabled(not self.demo)
+        self.retry_action = connection.addAction('Підключитися повторно', self.retry_connection)
+        self.handoff_action = connection.addAction('Звільнити Bluetooth для телефона', self.toggle_bluetooth)
+        self.handoff_action.setEnabled(False)
         appearance = menu.addMenu('Вигляд і положення')
+        skins = appearance.addMenu('Скін')
+        skin_group = QActionGroup(skins)
+        self.skin_actions = {}
+        for name, title in SKINS.items():
+            action = skins.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(name == self.cluster.skin)
+            action.triggered.connect(lambda checked, n=name: self.apply_skin(n))
+            skin_group.addAction(action)
+            self.skin_actions[name] = action
         sizes = appearance.addMenu('Розмір')
         group = QActionGroup(sizes)
         self.size_actions = {}
@@ -354,19 +362,24 @@ class Panel(QWidget):
             action.triggered.connect(lambda checked, v=value: self.set_opacity(v))
             opacity_group.addAction(action)
         appearance.addAction('Перемістити до правого краю', self.move_to_edge)
-        self.startup_action = appearance.addAction('Показувати віджет після входу у Windows')
+        menu.addSeparator()
+        startup = menu.addMenu('Запуск у Windows')
+        self.startup_action = startup.addAction('Показувати віджет під час автозапуску')
         self.startup_action.setCheckable(True)
         self.startup_action.setChecked(self.settings.value('show_on_startup', True, type=bool))
         self.startup_action.toggled.connect(lambda checked: self.save('show_on_startup', checked))
-        menu.addSeparator()
-        self.update_action = menu.addAction('Перевірити оновлення…', self.open_updates)
-        self.auto_update_action = menu.addAction('Автоматично перевіряти оновлення')
+        updates = menu.addMenu('Оновлення')
+        self.update_action = updates.addAction('Перевірити зараз…', self.open_updates)
+        self.auto_update_action = updates.addAction('Автоматично перевіряти оновлення')
         self.auto_update_action.setCheckable(True)
         self.auto_update_action.setChecked(self.auto_updates.enabled())
         self.auto_update_action.setEnabled(not self.demo)
         self.auto_update_action.toggled.connect(self.auto_updates.set_enabled)
-        menu.addAction('Запропонувати модель…', open_model_report)
-        menu.addAction('Написати автору…', self.open_feedback)
+        help_menu = menu.addMenu('Допомога')
+        help_menu.addAction('Написати автору…', self.open_feedback)
+        help_menu.addAction('Запропонувати модель…', open_model_report)
+        menu.addSeparator()
+        self.visibility_action = menu.addAction('Сховати в трей', self.toggle_visible)
         menu.addAction('Закрити BluettiWidget', QApplication.instance().quit)
         menu.aboutToShow.connect(self.refresh_menu)
         return menu
@@ -393,7 +406,7 @@ class Panel(QWidget):
         self.menu_status.setText(status)
         self.retry_action.setVisible(self.can_retry_connection())
         self.handoff_action.setEnabled(self.has_station and not self.demo and not self.handoff_pending and not self.busy)
-        self.visibility_action.setText('Сховати віджет' if self.isVisible() and not self.isMinimized() else 'Показати віджет')
+        self.visibility_action.setText('Сховати в трей' if self.isVisible() and not self.isMinimized() else 'Показати віджет')
 
     def can_retry_connection(self):
         return (self.has_station and not self.demo and not self.paused
@@ -407,6 +420,20 @@ class Panel(QWidget):
     def save(self, key, value):
         if not self.demo:
             self.settings.setValue(key, value)
+
+    def apply_skin(self, name, *, persist=True):
+        skin = name if name in SKINS else DEFAULT_SKIN
+        self.cluster.skin = skin
+        self.history.skin = skin
+        self.setStyleSheet(skin_stylesheet(skin))
+        self.update_connection_dot()
+        self.cluster.update()
+        self.history.update()
+        self.refresh_details()
+        if hasattr(self, 'skin_actions'):
+            self.skin_actions[skin].setChecked(True)
+        if persist:
+            self.save('skin', skin)
 
     def apply_size(self, name):
         self.size_name = name if name in SIZES else 'M'
@@ -537,45 +564,62 @@ class Panel(QWidget):
     def build_details(self):
         self.details = QDialog(self)
         self.details.setWindowTitle('BLUETTI · '+self.profile.model+' · Деталі')
-        self.details.resize(440, 440)
+        self.details.resize(456, 640)
         layout = QVBoxLayout(self.details)
-        layout.setContentsMargins(22, 20, 22, 20)
-        layout.setSpacing(13)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(10)
+        overview = QWidget()
+        overview.setObjectName('metricCard')
+        overview_layout = QVBoxLayout(overview)
+        overview_layout.setContentsMargins(14, 10, 14, 12)
+        overview_layout.setSpacing(2)
         row = QHBoxLayout()
-        self.detail_model = label(self.profile.model,size=24)
-        row.addWidget(self.detail_model)
-        row.addStretch()
-        self.soc_label = label('—%', size=28)
-        row.addWidget(self.soc_label)
-        layout.addLayout(row)
+        station = QVBoxLayout()
+        station.setSpacing(2)
+        self.detail_model = label(self.profile.model, size=23)
+        station.addWidget(self.detail_model)
         self.detail_status = label('Очікую дані', 'muted')
         self.detail_status.setWordWrap(True)
         self.detail_status.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.detail_status)
-        self.runtime_label = label('Орієнтовний час роботи: —', size=17)
-        layout.addWidget(self.runtime_label)
+        station.addWidget(self.detail_status)
+        row.addLayout(station, 1)
+        self.soc_label = label('—', 'chargeValue', size=34)
+        self.soc_label.setAccessibleName('Заряд батареї')
+        row.addWidget(self.soc_label, alignment=Qt.AlignmentFlag.AlignTop)
+        overview_layout.addLayout(row)
+        self.runtime_label = label('Орієнтовний час роботи: —', 'muted', size=13)
+        overview_layout.addWidget(self.runtime_label)
+        layout.addWidget(overview)
         grid = QGridLayout()
+        grid.setSpacing(8)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
         self.metrics = {}
-        for index, (field, title, color) in enumerate([
-            ('ac_input_power', 'Мережа', INPUT), ('dc_input_power', 'Сонячний вхід', INPUT),
-            ('ac_output_power', 'AC · розетки', OUTPUT), ('dc_output_power', 'DC · USB / 12 В', OUTPUT)]):
-            box = QVBoxLayout()
+        for index, (field, title) in enumerate([
+            ('ac_input_power', 'Мережа'), ('dc_input_power', 'Сонячний вхід'),
+            ('ac_output_power', 'AC · розетки'), ('dc_output_power', 'DC · USB / 12 В')]):
+            card = QWidget()
+            card.setObjectName('metricCard')
+            box = QVBoxLayout(card)
+            box.setContentsMargins(12, 7, 12, 8)
+            box.setSpacing(1)
             box.addWidget(label(title, 'muted'))
-            value = label('— Вт', size=23)
-            value.setStyleSheet(f'color: {color}; font-size: 23px; font-weight: 600;')
+            value = label('— Вт', 'metricValue', size=22)
+            value.setProperty('flow', 'input' if index < 2 else 'output')
             self.metrics[field] = value
             box.addWidget(value)
-            grid.addLayout(box, index // 2, index % 2)
+            grid.addWidget(card, index // 2, index % 2)
         layout.addLayout(grid)
         row = QHBoxLayout()
-        row.addWidget(label('Історія · 10 хвилин', 'muted'))
+        row.addWidget(label('Історія · 10 хвилин', size=13))
         row.addStretch()
-        row.addWidget(label(f'<span style="color:{INPUT}">● Вхід</span>　<span style="color:{OUTPUT}">● Вихід</span>'))
+        self.history_legend = label('')
+        row.addWidget(self.history_legend)
         layout.addLayout(row)
-        layout.addWidget(self.history)
+        layout.addWidget(self.history, 1)
         self.detail_switches = {}
         row = QHBoxLayout()
-        for field in ('ctrl_ac', 'ctrl_dc'):
+        for field in self.switches:
             button = QPushButton()
             button.setCheckable(True)
             button.clicked.connect(lambda checked, f=field: self.toggle(f))
@@ -598,7 +642,7 @@ class Panel(QWidget):
         self.detail_bluetooth.clicked.connect(self.toggle_bluetooth)
         row.addWidget(self.detail_bluetooth)
         layout.addLayout(row)
-        note = label('Історія зберігається протягом цього запуску.\nРозмір і прозорість приборки — у меню ···.', 'muted')
+        note = label('Історія зберігається до закриття віджета.', 'muted')
         note.setWordWrap(True)
         layout.addWidget(note)
         author_row=QHBoxLayout()
@@ -679,25 +723,35 @@ class Panel(QWidget):
         if self.details:
             self.mode.setCurrentIndex(self.mode.findData(self.data.get('ctrl_charging_mode')))
             self.mode.setEnabled(enabled and not self.busy and self.data.get('ctrl_charging_mode') in {'SILENT', 'STANDARD', 'TURBO'})
-        self.bluetooth_button.setEnabled(not self.demo and not self.handoff_pending and not self.busy)
-        self.bluetooth_button.setText('Повернути' if self.paused else 'Телефон')
-        self.bluetooth_button.setToolTip('Повернути Bluetooth-з’єднання до ПК' if self.paused else 'Звільнити Bluetooth для телефону')
-        self.handoff_action.setText('Повернути з’єднання до ПК' if self.paused else 'Звільнити Bluetooth для телефону')
-        self.handoff_action.setEnabled(not self.demo and not self.handoff_pending and not self.busy)
+        self.handoff_action.setText('Повернути з’єднання до ПК' if self.paused else 'Звільнити Bluetooth для телефона')
         if self.details:
             self.detail_bluetooth.setText('Повернути до ПК' if self.paused else 'Звільнити Bluetooth')
-            self.detail_bluetooth.setEnabled(self.bluetooth_button.isEnabled())
+            self.detail_bluetooth.setEnabled(not self.demo and not self.handoff_pending and not self.busy)
 
     def refresh_details(self):
         if not self.details:
             return
         soc = self.data.get('total_battery_percent')
-        self.soc_label.setText('—%' if soc is None else f'{soc}%')
+        self.soc_label.setText('—' if soc is None else f'{soc}%')
+        palette = PALETTES[self.cluster.skin]
+        color = palette.muted if self.stale else palette.low if soc is not None and soc <= 20 else palette.charge
+        charge_style = f'color: {color}; font-size: 34px; font-weight: 600;'
+        if self.soc_label.styleSheet() != charge_style:
+            self.soc_label.setStyleSheet(charge_style)
+        legend = (f'<span style="color:{palette.incoming}">┄ Вхід</span>　'
+                  f'<span style="color:{palette.outgoing}">━ Вихід</span>')
+        if self.history_legend.text() != legend:
+            self.history_legend.setText(legend)
         for field, value in self.metrics.items():
             value.setText(f'{self.data[field]:g} Вт' if field in self.data else '— Вт')
         self.detail_status.setText(self.status.toolTip() or self.status.text())
         self.runtime_label.setText('Орієнтовний час роботи: ' + self.cluster.runtime_text)
         self.runtime_label.setToolTip(self.cluster.toolTip())
+
+    def update_connection_dot(self):
+        palette = PALETTES[self.cluster.skin]
+        color = palette.muted if self.stale else palette.charge
+        self.connection_dot.setStyleSheet(f'color: {color}; font-size: 10px;')
 
     def update_reading(self, data):
         if self.paused or self.handoff_pending:
@@ -725,7 +779,7 @@ class Panel(QWidget):
             if hours is not None else 'Для оцінки потрібні ємність батареї, вхідна й вихідна потужність.'))
         self.cluster.set_data(soc, power_in, power_out)
         self.history.add(self.last_update, power_in, power_out)
-        self.connection_dot.setStyleSheet(f'color: {GREEN}; font-size: 10px;')
+        self.update_connection_dot()
         if not self.busy:
             self.set_status('● ' + describe_state(data) + (' · лише читання' if self.encrypted or not self.profile.controls else ' · наживо'))
         self.set_controls(True)
@@ -754,7 +808,7 @@ class Panel(QWidget):
         self.cluster.runtime_text = '—'
         self.runtime_estimator.clear()
         self.cluster.update()
-        self.connection_dot.setStyleSheet(f'color: {MUTED}; font-size: 10px;')
+        self.update_connection_dot()
         self.tray.setIcon(tray_icon(self.data.get('total_battery_percent'), True))
         self.tray.setToolTip('BLUETTI · останні дані, живого зв’язку немає')
         self.set_controls(False)
@@ -865,6 +919,7 @@ def main():
     parser.add_argument('--render', type=Path)
     parser.add_argument('--render-details', type=Path)
     parser.add_argument('--size', choices=SIZES)
+    parser.add_argument('--skin', choices=SKINS, help='Вигляд віджета для цього запуску')
     parser.add_argument('--capture-live', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--capture-count', type=int, default=1, help=argparse.SUPPRESS)
     parser.add_argument('--keep-running', action='store_true', help=argparse.SUPPRESS)
@@ -906,6 +961,8 @@ def main():
         tray_available=QSystemTrayIcon.isSystemTrayAvailable())
     panel = Panel(demo=args.demo or rendering, start_worker=not rendering,
                   auto_open_picker=not start_in_tray)
+    if args.skin:
+        panel.apply_skin(args.skin, persist=False)
     if args.size:
         panel.apply_size(args.size)
     app.aboutToQuit.connect(panel.shutdown)

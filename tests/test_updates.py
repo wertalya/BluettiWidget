@@ -45,10 +45,11 @@ class UpdateChecks(unittest.TestCase):
                                         release('v999.0.0-malformed'), None], '0.4.0-preview'))
 
     def test_request_does_not_include_settings_or_station_data(self):
+        future_release = '99.0.0'
         response = MagicMock()
-        response.__enter__.return_value.read.return_value = json.dumps([release('v0.4.5-preview')]).encode()
+        response.__enter__.return_value.read.return_value = json.dumps([release('v' + future_release)]).encode()
         with patch('app.updates.urlopen', return_value=response) as fetch:
-            self.assertEqual(check_releases().version, '0.4.5-preview')
+            self.assertEqual(check_releases().version, future_release)
         request = fetch.call_args.args[0]
         self.assertIsNone(request.data)
         self.assertEqual(request.full_url, 'https://api.github.com/repos/wertalya/BluettiWidget/releases?per_page=100')

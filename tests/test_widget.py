@@ -17,6 +17,7 @@ from bluetti_bt_lib.registers import ReadableRegisters
 from bluetti_bt_lib.registers.DeviceRegister import modbus_crc
 from app.widget import Panel, STYLE, SIZES, describe_state, startup_hidden
 from app.runtime_estimate import RuntimeEstimator, runtime_hours, format_runtime
+from app.views import PALETTES
 
 
 SAMPLE = {"total_battery_percent": 70, "ac_input_power": 0, "dc_input_power": 0,
@@ -101,6 +102,42 @@ class Checks(unittest.TestCase):
             self.assertTrue(panel.position_locked)
             self.assertEqual(panel.opacity,80)
             self.dispose(panel)
+
+    def test_skin_menu_preserves_readings_and_restores_preference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'settings.ini'
+            panel = Panel(start_worker=False, settings_path=path)
+            self.assertTrue(panel.skin_actions['modern'].isChecked())
+            panel.update_reading(normalize(SAMPLE))
+            panel.open_details()
+            history = list(panel.history.samples)
+            panel.skin_actions['original'].trigger()
+            self.assertEqual(panel.cluster.skin, 'original')
+            self.assertEqual(panel.history.skin, 'original')
+            self.assertEqual(list(panel.history.samples), history)
+            self.assertIn(PALETTES['original'].incoming, panel.history_legend.text())
+            self.assertFalse(panel.skin_actions['modern'].isChecked())
+            self.assertEqual(panel.cluster.targets, [0, 145])
+            self.assertTrue(panel.worker.commands.empty())
+            panel.settings.sync()
+            self.dispose(panel)
+
+            reopened = Panel(start_worker=False, settings_path=path)
+            self.assertTrue(reopened.skin_actions['original'].isChecked())
+            self.assertEqual(reopened.cluster.skin, 'original')
+            for skin in ('retro', 'liquid'):
+                reopened.skin_actions[skin].trigger()
+                self.assertEqual(reopened.cluster.skin, skin)
+                self.assertTrue(reopened.skin_actions[skin].isChecked())
+                self.assertEqual(reopened.settings.value('skin'), skin)
+            reopened.settings.setValue('skin', 'unknown')
+            reopened.settings.sync()
+            self.dispose(reopened)
+
+            fallback = Panel(start_worker=False, settings_path=path)
+            self.assertTrue(fallback.skin_actions['modern'].isChecked())
+            self.assertEqual(fallback.cluster.skin, 'modern')
+            self.dispose(fallback)
 
     def test_status_does_not_call_bypass_battery_charging(self):
         data=normalize(SAMPLE)
@@ -227,7 +264,9 @@ class Checks(unittest.TestCase):
             panel.show()
             panel.refresh_menu()
             self.assertTrue(panel.retry_action.isVisible())
-            self.assertEqual(panel.visibility_action.text(), 'Сховати віджет')
+            self.assertEqual(panel.visibility_action.text(), 'Сховати в трей')
+            self.assertEqual(tuple(panel.switches), ('ctrl_dc', 'ctrl_ac'))
+            self.assertEqual(panel.handoff_action.parent().title(), 'Станція та Bluetooth')
             panel.retry_action.trigger()
             self.assertEqual(panel.worker.commands.get_nowait(), ('read', None))
 
