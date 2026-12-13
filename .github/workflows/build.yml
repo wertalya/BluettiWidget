@@ -6,20 +6,29 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Установлення залежностей
         shell: pwsh
         run: |
           python -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller==6.22.3
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-pip.lock
+          .\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: --no-binary=crcmod --no-build-isolation -r requirements-windows.lock
+          .\.venv\Scripts\python.exe -m pip check
+          Update-MpSignature -ErrorAction Stop
       - name: Збірка та перевірки без станції
         shell: pwsh
         run: |
           .\scripts\build.ps1
           .\.venv\Scripts\python.exe -m scripts.build_portable
+          if ($LASTEXITCODE) { throw 'Portable build failed' }
+          .\scripts\scan_release.ps1 -Path dist/BluettiWidget
+          .\scripts\scan_release.ps1 -Path portable/BluettiWidget.exe
           if (Test-Path portable/settings.ini) { throw 'Особисті налаштування не повинні потрапляти до випуску' }
           foreach ($variant in @('dist/BluettiWidget/BluettiWidget.exe', 'portable/BluettiWidget.exe')) {
             $capture = Join-Path $env:RUNNER_TEMP (([guid]::NewGuid().ToString()) + '.png')
@@ -57,12 +66,17 @@ jobs:
             if ($uninstall.ExitCode -ne 0) { throw "Помилка видалення ($($uninstall.ExitCode))" }
           }
           if (Test-Path -LiteralPath $startup) { throw 'Після видалення залишився ярлик автозапуску' }
-      - uses: actions/upload-artifact@v4
+          .\scripts\scan_release.ps1 -Path dist/installer/BluettiWidget-Setup.exe
+          $digest = (Get-FileHash dist/installer/BluettiWidget-Setup.exe).Hash
+          if ((Get-Content dist/installer/BluettiWidget-Setup.exe.sha256) -ne "$digest  BluettiWidget-Setup.exe") { throw 'Installer changed after tests' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: BluettiWidget-Windows-setup
-          path: dist/installer/BluettiWidget-Setup.exe
+          path: |
+            dist/installer/BluettiWidget-Setup.exe
+            dist/installer/BluettiWidget-Setup.exe.sha256
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: BluettiWidget-Windows-preview
           path: |

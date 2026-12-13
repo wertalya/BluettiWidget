@@ -147,7 +147,9 @@
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-pip.lock
+.\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: --no-binary=crcmod --no-build-isolation -r requirements-windows.lock
+.\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe run.py
 ```
 
@@ -156,13 +158,17 @@ py -3.12 -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 .\.venv\Scripts\python.exe run.py --demo
-.\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
 .\scripts\build.ps1
 .\.venv\Scripts\python.exe -m scripts.build_portable
+.\scripts\scan_release.ps1 -Path dist/BluettiWidget
+.\scripts\scan_release.ps1 -Path portable/BluettiWidget.exe
 .\scripts\build_installer.ps1
 ```
 
-Для інсталятора потрібен Inno Setup 6. Результати збірки:
+Для інсталятора потрібні Inno Setup 6 і активний Microsoft Defender із базами
+не старшими за 48 годин. Після успішної перевірки поряд з інсталятором
+створюється файл `.sha256`. У разі помилки не запускайте й не поширюйте EXE.
+Результати збірки:
 `dist/installer/BluettiWidget-Setup.exe`, `dist/BluettiWidget/BluettiWidget.exe`
 та `portable/BluettiWidget.exe`.
 

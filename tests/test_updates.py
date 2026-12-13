@@ -32,6 +32,12 @@ class UpdateChecks(unittest.TestCase):
         self.assertGreater(version_key('0.4.1'), version_key('0.4.1-preview.9'))
         self.assertIsNone(newer_release(items, '0.10.0-preview'))
 
+    def test_quarantined_build_is_never_offered(self):
+        blocked = [release('v0.4.4-preview'), release('v0.4.4')]
+        self.assertIsNone(newer_release(blocked, '0.4.3-preview'))
+        self.assertEqual(newer_release(blocked + [release('v0.4.8-preview')],
+                                       '0.4.3-preview').version, '0.4.8-preview')
+
     def test_stable_users_do_not_receive_preview_or_draft(self):
         items = [release('v0.5.0-preview'), release('v0.5.0', draft=True), release('v0.4.1')]
         self.assertEqual(newer_release(items, '0.4.0').version, '0.4.1')

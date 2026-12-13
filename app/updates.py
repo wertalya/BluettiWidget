@@ -45,6 +45,9 @@ def newer_release(releases, current=VERSION):
             key = version_key(tag)
         except (ValueError, TypeError):
             continue
+        # Quarantined installer, pending independent review.
+        if key[:3] == (0, 4, 4):
+            continue
         if key <= current_key or (current_key[3] and not key[3]):
             continue
         download = f'{REPOSITORY}/releases/download/{quote(tag, safe="")}/BluettiWidget-Setup.exe'

@@ -18,3 +18,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $projectRoot 'dist\BluettiWidget\Blu
 
 & $Compiler (Join-Path $projectRoot 'installer\BluettiWidget.iss')
 if ($LASTEXITCODE -ne 0) { throw "Помилка збірки Inno Setup ($LASTEXITCODE)." }
+$setup = Join-Path $projectRoot 'dist\installer\BluettiWidget-Setup.exe'
+$digest = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+& "$PSScriptRoot\scan_release.ps1" -Path $setup
+if ((Get-FileHash -LiteralPath $setup).Hash -ne $digest) { throw 'Installer changed' }
+"$digest  BluettiWidget-Setup.exe" | Set-Content -LiteralPath "$setup.sha256" -Encoding ascii

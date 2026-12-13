@@ -23,5 +23,5 @@ Copy-Item -LiteralPath README.md,LICENSE -Destination dist\BluettiWidget -Force
 Copy-Item -LiteralPath docs,examples -Destination dist\BluettiWidget -Recurse -Force
 $sourceTarget = Join-Path $projectRoot 'dist\BluettiWidget\source'
 New-Item -ItemType Directory -Path $sourceTarget -Force | Out-Null
-Copy-Item -LiteralPath run.py,requirements.txt,README.md,LICENSE -Destination $sourceTarget -Force
+Copy-Item -LiteralPath run.py,requirements.txt,requirements-pip.lock,requirements-windows.lock,README.md,LICENSE -Destination $sourceTarget -Force
 Copy-Item -LiteralPath app,scripts,tests,assets,docs,examples,installer -Destination $sourceTarget -Recurse -Force

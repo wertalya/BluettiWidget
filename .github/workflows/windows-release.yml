@@ -14,7 +14,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Публікація перевіреного інсталятора
         shell: bash
         env:
@@ -23,6 +25,7 @@ jobs:
         run: |
           manifest=.github/windows-preview.json
           tag=$(jq -er '.tag' "$manifest")
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-preview$ && "$tag" != v0.4.4-preview ]] || exit 1
           source=$(jq -er '.source_commit' "$manifest")
           build=$(jq -er '.build_run' "$manifest")
           gh run view "$build" --json conclusion,headSha,headBranch,event,workflowName |
@@ -32,14 +35,17 @@ jobs:
               .workflowName == "Перевірки та збірка для Windows"
             ' >/dev/null
           asset=BluettiWidget-Setup.exe
-          if gh release view "$tag" --json assets >"$RUNNER_TEMP/windows-release.json" 2>/dev/null; then
-            jq -e --arg asset "$asset" '.assets | any(.name == $asset)' "$RUNNER_TEMP/windows-release.json" >/dev/null
-            exit 0
-          fi
-
           gh run download "$build" --name BluettiWidget-Windows-setup --dir "$RUNNER_TEMP/windows-release"
           setup="$RUNNER_TEMP/windows-release/$asset"
           test -s "$setup"
+          digest=$(sha256sum "$setup" | cut -d' ' -f1)
+          [[ "$digest" != 25398cb5a195779cdb4e2ee5de17e99e96d131841646471ae2d752fede61c91b ]] || exit 1
+          [[ "$(tr -d '\r' < "$setup.sha256")" == "$digest  $asset" ]] || exit 1
+          if gh release view "$tag" --json assets >"$RUNNER_TEMP/windows-release.json" 2>/dev/null; then
+            jq -e --arg asset "$asset" --arg hash "sha256:$digest" '.assets | any(.name == $asset and .digest == $hash)' "$RUNNER_TEMP/windows-release.json" >/dev/null
+            exit 0
+          fi
+
           jq -er '.notes[]' "$manifest" >"$RUNNER_TEMP/windows-release-notes.md"
-          gh release create "$tag" "$setup" --target "$source" --prerelease \
+          gh release create "$tag" "$setup" "$setup.sha256" --target "$source" --prerelease \
             --title "BluettiWidget $tag — тестова версія" --notes-file "$RUNNER_TEMP/windows-release-notes.md"
