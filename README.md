@@ -4,8 +4,8 @@
 вхідну й вихідну потужність та орієнтовний час роботи. Підключається напряму
 через Bluetooth, без облікового запису BLUETTI чи хмарного сервісу.
 
-[**Завантажити BluettiWidget 0.4.8 для Windows 11**](https://github.com/wertalya/BluettiWidget/releases/download/v0.4.8-preview/BluettiWidget-Setup.exe)
-· [Що нового у версії 0.4.8](https://github.com/wertalya/BluettiWidget/releases/tag/v0.4.8-preview)
+[**Завантажити BluettiWidget 0.4.9 для Windows 11**](https://github.com/wertalya/BluettiWidget/releases/download/v0.4.9-preview/BluettiWidget-Setup.exe)
+· [Що нового у версії 0.4.9](https://github.com/wertalya/BluettiWidget/releases/tag/v0.4.9-preview)
 
 **Потрібні Windows 11 і Bluetooth LE.** Моніторинг і повторне підключення
 перевірено на **AC180P**. Інші моделі мають експериментальну підтримку.
